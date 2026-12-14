@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""soc-automation-run: executes queued commands, emails the result, records it in the SOC dashboard."""
+import json, sqlite3, subprocess, time, urllib.request
+
+NET, HOSTS = "192.168.32", {'soc-core': 132, 'soc-mon': 133, 'infra': 131, 'lb-db': 134, 'web1': 135, 'web2': 136, 'client1': 137}
+ENTERPRISE = ["infra", "lb-db", "web1", "web2", "client1"]        # what "all" means for block/unblock
+DB, KEY, ME = "/var/lib/soc-automation/queue.db", "/etc/soc-automation/id_ed25519", "infra"
+GATEWAY = "http://192.168.32.132:5000/hook/generic"
+
+
+def execute(target, command):
+    if target == ME:
+        cmd = ["/usr/local/sbin/soc-autoexec"] + command.split()
+    else:
+        cmd = ["ssh", "-i", KEY, "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=accept-new",
+               "-o", "ConnectTimeout=8", "-o", "UserKnownHostsFile=/etc/soc-automation/known_hosts",
+               f"root@{NET}.{HOSTS[target]}", command]
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
+        out = p.stdout.strip() or f"{target}: no output (exit {p.returncode})"
+        return p.returncode == 0, out
+    except subprocess.TimeoutExpired:
+        return False, f"{target}: timed out"
+
+
+def mail(to, subject, body):
+    msg = f"From: SOC System <netcommander@group5.soc>\nTo: {to}\nSubject: {subject}\nAuto-Submitted: auto-replied\n\n{body}\n"
+    subprocess.run(["/usr/sbin/sendmail", "-t", "-f", "netcommander@group5.soc"], input=msg, text=True)
+
+
+def record(host, name, severity, summary):
+    body = json.dumps({"source": "automation", "host": host, "name": name, "severity": severity,
+                       "summary": summary[:300]}).encode()
+    try:
+        urllib.request.urlopen(urllib.request.Request(
+            GATEWAY, data=body, headers={"Content-Type": "application/json"}), timeout=8)
+    except Exception:
+        pass
+
+
+def main():
+    import os
+    if not os.path.exists(DB):
+        return
+    db = sqlite3.connect(DB, timeout=15)
+    db.row_factory = sqlite3.Row
+    for c in db.execute("SELECT * FROM commands WHERE status IN ('pending', 'rejected') ORDER BY id").fetchall():
+        if c["status"] == "rejected":
+            db.execute("UPDATE commands SET status='rejected-replied' WHERE id=?", (c["id"],))
+            db.commit()
+            if c["sender"] and c["sender"] != "netcommander@group5.soc":
+                mail(c["sender"], "Automation command refused", c["result"])
+            record("infra", "Automation command refused", "warning", f"from {c['sender'] or 'unknown'}: {c['result']}")
+            continue
+        db.execute("UPDATE commands SET status='running' WHERE id=?", (c["id"],))
+        db.commit()
+        targets = [h for h in ENTERPRISE] if c["target"] == "all" else [c["target"]]
+        command = f"{c['action']} {c['arg']}".strip()
+        results = [execute(t, command) for t in targets]
+        ok = all(r[0] for r in results)
+        text = "\n".join(r[1] for r in results)
+        db.execute("UPDATE commands SET status=?, result=? WHERE id=?", ("done" if ok else "failed", text, c["id"]))
+        db.commit()
+        what = f"{c['action']} {c['arg']}".strip() + f" on {c['target']}"
+        mail(c["sender"], f"Automation {'done' if ok else 'FAILED'}: {what}",
+             f"Command: {what}\nRequested by: {c['sender']} at {c['ts']}\n\n{text}")
+        record(c["target"] if c["target"] != "all" else "infra", f"Automation: {c['action']}",
+               "low" if ok else "high", f"{what}, requested by {c['sender']}: " + text.replace("\n", " | "))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Nagios plugin: reads the health file written every 30 s
+F=/var/lib/prometheus/node-exporter/soc_mariadb.prom
+[ -r "$F" ] || { echo "MARIADB UNKNOWN - no health file yet"; exit 3; }
+grep -q '^soc_mariadb_up 1' "$F" || { echo "MARIADB CRITICAL - database is not answering"; exit 2; }
+if grep -q '^soc_mariadb_slave_running 0' "$F"; then echo "MARIADB CRITICAL - replication is stopped"; exit 2; fi
+if grep -q '^soc_mariadb_slave_running 1' "$F"; then
+  echo "MARIADB OK - replicating, $(sed -n 's/^soc_mariadb_seconds_behind_master //p' "$F")s behind master"; exit 0; fi
+echo "MARIADB OK - database is up (master)"; exit 0

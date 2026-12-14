@@ -1,0 +1,10 @@
+soc_automation_pipe:
+  debug_print = "T: soc_automation_pipe for $local_part@$domain"
+  driver = pipe
+  command = /usr/local/bin/soc-mailcommand
+  # '<|' changes the list separator from ':' so an IPv6 address such as ::1 survives intact
+  environment = <| SENDER_HOST_ADDRESS=$sender_host_address
+  user = netcommander
+  group = netcommander
+  timeout = 30s
+  return_fail_output

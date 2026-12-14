@@ -1,0 +1,15 @@
+dn: cn=soc-admins,ou=groups,dc=group5,dc=soc
+objectClass: posixGroup
+cn: soc-admins
+gidNumber: 5002
+memberUid: ian
+
+dn: cn=soc-analysts,ou=groups,dc=group5,dc=soc
+objectClass: posixGroup
+cn: soc-analysts
+gidNumber: 5001
+memberUid: brandon
+memberUid: eric
+memberUid: cyndi
+memberUid: keisha
+memberUid: allan

@@ -1,0 +1,14 @@
+[Unit]
+Description=Ulinzi host intrusion detection system (HIDS-main)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=/opt/ulinzi
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/ulinzi/app.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

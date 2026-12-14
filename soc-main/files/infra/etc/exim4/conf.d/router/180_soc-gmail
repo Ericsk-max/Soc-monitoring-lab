@@ -1,0 +1,7 @@
+soc_gmail:
+  debug_print = "R: soc_gmail for $local_part@$domain"
+  driver = manualroute
+  domains = ! +local_domains
+  transport = soc_gmail_smtp
+  route_list = * smtp.gmail.com::587
+  no_more

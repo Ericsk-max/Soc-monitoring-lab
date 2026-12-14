@@ -1,0 +1,8 @@
+# SOC administrators: full control
+%soc-admins ALL=(ALL:ALL) ALL
+
+# SOC analysts: fixed read-only commands only. NOEXEC stops a pager from starting a shell.
+Cmnd_Alias SOC_VIEW = /usr/bin/systemctl status *, /usr/bin/systemctl list-units --failed, \
+                      /usr/bin/ss -tulpn, /usr/sbin/nft list ruleset, \
+                      /usr/local/sbin/soc-autoexec status
+%soc-analysts ALL=(root) NOEXEC: SOC_VIEW

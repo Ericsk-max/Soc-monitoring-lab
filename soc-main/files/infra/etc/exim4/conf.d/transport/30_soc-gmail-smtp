@@ -1,0 +1,7 @@
+soc_gmail_smtp:
+  debug_print = "T: soc_gmail_smtp for $local_part@$domain"
+  driver = smtp
+  port = 587
+  hosts_require_auth = *
+  hosts_require_tls = *
+  connection_max_messages = 1

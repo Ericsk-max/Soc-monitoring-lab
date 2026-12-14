@@ -1,0 +1,97 @@
+groups:
+  - name: hosts
+    rules:
+      - alert: HostDown
+        expr: up{job="node"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.host }} is not reporting"
+          description: "No metrics from {{ $labels.host }} for over a minute. The VM may be off or unreachable."
+      - alert: HighCPU
+        expr: 100 - avg by (host) (rate(node_cpu_seconds_total{mode="idle"}[2m])) * 100 > 85
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "High CPU on {{ $labels.host }}"
+          description: "CPU usage is {{ printf \"%.0f\" $value }}% for 5 minutes."
+      - alert: HighMemory
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100 > 90
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "High memory use on {{ $labels.host }}"
+          description: "Memory usage is {{ printf \"%.0f\" $value }}%."
+      - alert: DiskSpaceLow
+        expr: 100 - node_filesystem_avail_bytes{fstype=~"ext4|xfs"} / node_filesystem_size_bytes{fstype=~"ext4|xfs"} * 100 > 80
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Disk filling up on {{ $labels.host }} ({{ $labels.mountpoint }})"
+          description: "{{ $labels.mountpoint }} is {{ printf \"%.0f\" $value }}% full."
+      - alert: DiskSpaceCritical
+        expr: 100 - node_filesystem_avail_bytes{fstype=~"ext4|xfs"} / node_filesystem_size_bytes{fstype=~"ext4|xfs"} * 100 > 90
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Disk almost full on {{ $labels.host }} ({{ $labels.mountpoint }})"
+          description: "{{ $labels.mountpoint }} is {{ printf \"%.0f\" $value }}% full."
+      - alert: ServiceFailed
+        expr: node_systemd_unit_state{state="failed"} == 1
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.name }} failed on {{ $labels.host }}"
+          description: "systemd reports {{ $labels.name }} in the failed state."
+
+  - name: services
+    rules:
+      - alert: WebsiteDown
+        expr: probe_success{job="blackbox_http"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.instance }} is not answering"
+          description: "HTTP probe from soc-core has failed for a minute."
+      - alert: ServicePortDown
+        expr: probe_success{job="blackbox_tcp"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.service }} is down ({{ $labels.instance }})"
+          description: "Nothing is listening on {{ $labels.instance }}."
+      - alert: DNSDown
+        expr: probe_success{job="blackbox_dns"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "DNS server is not resolving group5.soc"
+          description: "Bind9 on infra did not answer a query for mail.group5.soc."
+      - alert: WebBackendDegraded
+        expr: haproxy_backend_active_servers{proxy="web_servers"} < 2
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Load balancer has only {{ $value }} healthy web server(s)"
+          description: "HAProxy has marked a web server as down."
+      - alert: DatabaseDown
+        expr: soc_mariadb_up == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "MariaDB is down on {{ $labels.host }}"
+          description: "The local database did not answer."
+      - alert: ReplicationBroken
+        expr: soc_mariadb_slave_running == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Database replication stopped on {{ $labels.host }}"
+          description: "The slave IO or SQL thread is not running."
+      - alert: ReplicationLag
+        expr: soc_mariadb_seconds_behind_master > 60
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Database replication is {{ $value }}s behind on {{ $labels.host }}"
+          description: "The slave is not keeping up with the master."

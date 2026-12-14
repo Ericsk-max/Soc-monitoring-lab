@@ -1,0 +1,17 @@
+groups:
+  - name: log-alerts
+    rules:
+      - alert: SSHBruteForce
+        expr: sum by (host) (count_over_time({job="syslog"} |= "Failed password" [5m])) > 5
+        for: 0m
+        labels: {source: loki, severity: critical}
+        annotations:
+          summary: "Repeated failed SSH logins on {{ $labels.host }}"
+          description: "{{ $value }} failed password attempts in 5 minutes."
+      - alert: SudoAuthFailure
+        expr: sum by (host) (count_over_time({job="syslog"} |~ "sudo.*(authentication failure|incorrect password)" [5m])) > 2
+        for: 0m
+        labels: {source: loki, severity: warning}
+        annotations:
+          summary: "Failed sudo attempts on {{ $labels.host }}"
+          description: "{{ $value }} failed sudo authentications in 5 minutes."

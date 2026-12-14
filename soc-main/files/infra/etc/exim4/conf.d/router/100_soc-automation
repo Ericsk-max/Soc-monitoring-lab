@@ -1,0 +1,7 @@
+soc_automation:
+  debug_print = "R: soc_automation for $local_part@$domain"
+  driver = accept
+  domains = +local_domains
+  local_parts = netcommander
+  transport = soc_automation_pipe
+  unseen

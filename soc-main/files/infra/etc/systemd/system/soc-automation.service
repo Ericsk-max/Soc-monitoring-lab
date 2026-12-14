@@ -1,0 +1,5 @@
+[Unit]
+Description=Group5 SOC automation: execute queued email commands
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/soc-automation-run

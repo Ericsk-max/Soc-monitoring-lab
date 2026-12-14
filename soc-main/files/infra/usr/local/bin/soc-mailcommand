@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""soc-mailcommand: receives one email on stdin (piped by Exim), validates it, queues the command."""
+import email, email.policy, email.utils, hmac, ipaddress, os, re, sqlite3, sys, time
+
+DOMAIN = "group5.soc"
+HOSTS = ['client1', 'infra', 'lb-db', 'soc-core', 'soc-mon', 'web1', 'web2']
+PROTECTED = {"127.0.0.1", "192.168.32.131", "192.168.32.132", "192.168.32.133"}
+DB = os.environ.get("SOC_AUTO_DB", "/var/lib/soc-automation/queue.db")
+PIN_FILE = os.environ.get("SOC_AUTO_PIN", "/etc/soc-automation/pin")
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS emails (id INTEGER PRIMARY KEY, ts TEXT, sender TEXT, sender_host TEXT,
+  subject TEXT, body TEXT, verdict TEXT);
+CREATE TABLE IF NOT EXISTS commands (id INTEGER PRIMARY KEY, ts TEXT, sender TEXT, action TEXT, arg TEXT,
+  target TEXT, status TEXT, result TEXT DEFAULT '');
+"""
+
+
+def parse(raw, sender_host, pin):
+    """Returns (sender, subject, body, verdict, command-or-None)."""
+    msg = email.message_from_bytes(raw, policy=email.policy.default)
+    sender = email.utils.parseaddr(str(msg.get("From", "")))[1].lower()
+    subject = str(msg.get("Subject", ""))[:200]
+    part = msg.get_body(preferencelist=("plain",))
+    body = (part.get_content() if part else "")[:4000]
+    if not sender.endswith("@" + DOMAIN):
+        return sender, subject, body, "rejected: sender is not a group5.soc mailbox", None
+    try:
+        local = (not sender_host) or ipaddress.ip_address(sender_host) in ipaddress.ip_network("192.168.32.0/24") \
+            or ipaddress.ip_address(sender_host).is_loopback
+    except ValueError:
+        local = False
+    if not local:
+        return sender, subject, body, "rejected: message did not come from inside the lab network", None
+    lines = [l.strip() for l in body.splitlines() if l.strip()]
+    given = next((l.split("#", 1)[1].strip() for l in lines if l.lower().startswith("pin#")), "")
+    if not pin or not hmac.compare_digest(given.encode(), pin.encode()):
+        return sender, subject, body, "rejected: missing or wrong PIN", None
+    line = next((l for l in lines if re.match(r"(?i)(block|unblock|cleanup|status)#", l)), None)
+    if not line:
+        return sender, subject, body, "rejected: no command found (block#, unblock#, cleanup#, status#)", None
+    f = [x.strip().lower() for x in line.split("#")]
+    action = f[0]
+    if action in ("block", "unblock"):
+        if len(f) not in (2, 3):
+            return sender, subject, body, f"rejected: use {action}#<address>#<host>", None
+        try:
+            ip = str(ipaddress.IPv4Address(f[1]))
+        except ValueError:
+            return sender, subject, body, f"rejected: '{f[1]}' is not an IPv4 address", None
+        if ip in PROTECTED:
+            return sender, subject, body, f"rejected: {ip} is a SOC or mail server and is never blocked", None
+        target = f[2] if len(f) == 3 else "all"
+        if target != "all" and target not in HOSTS:
+            return sender, subject, body, f"rejected: unknown host '{target}'", None
+        return sender, subject, body, "accepted", (action, ip, target)
+    if len(f) != 2 or f[1] not in HOSTS:
+        return sender, subject, body, f"rejected: use {action}#<host>, host one of {', '.join(HOSTS)}", None
+    return sender, subject, body, "accepted", (action, "", f[1])
+
+
+def main():
+    raw = sys.stdin.buffer.read(1024 * 1024)
+    try:
+        with open(PIN_FILE) as fh:
+            pin = fh.read().strip()
+    except OSError:
+        pin = ""
+    sender_host = os.environ.get("SENDER_HOST_ADDRESS", "")
+    sender, subject, body, verdict, cmd = parse(raw, sender_host, pin)
+    body = re.sub(r"(?im)^(\s*pin#YOUR_AUTOMATION_PIN", r"\1[hidden]", body)        # never store the PIN
+    db = sqlite3.connect(DB, timeout=15)
+    db.executescript(SCHEMA)
+    now = time.strftime("%Y-%m-%d %H:%M:%S")
+    db.execute("INSERT INTO emails (ts, sender, sender_host, subject, body, verdict) VALUES (?,?,?,?,?,?)",
+               (now, sender, sender_host, subject, body, verdict))
+    if cmd:
+        db.execute("INSERT INTO commands (ts, sender, action, arg, target, status) VALUES (?,?,?,?,?,'pending')",
+                   (now, sender, *cmd))
+    else:
+        db.execute("INSERT INTO commands (ts, sender, action, arg, target, status, result) VALUES (?,?,?,?,?,'rejected',?)",
+                   (now, sender, "-", "", "-", verdict))
+    db.commit()
+
+
+if __name__ == "__main__":
+    main()

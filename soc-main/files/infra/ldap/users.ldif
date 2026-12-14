@@ -1,0 +1,120 @@
+dn: uid=ian,ou=people,dc=group5,dc=soc
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+uid: ian
+cn: Ian
+sn: Ian
+mail: ian@group5.soc
+uidNumber: 3001
+gidNumber: 5000
+homeDirectory: /home/ian
+loginShell: /bin/bash
+userPassword: PASTE_THE_SLAPPASSWD_HASH_HERE
+shadowLastChange: 0
+
+dn: cn=socteam,ou=groups,dc=group5,dc=soc
+changetype: modify
+add: memberUid
+memberUid: ian
+
+dn: uid=brandon,ou=people,dc=group5,dc=soc
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+uid: brandon
+cn: Brandon
+sn: Brandon
+mail: brandon@group5.soc
+uidNumber: 3002
+gidNumber: 5000
+homeDirectory: /home/brandon
+loginShell: /bin/bash
+userPassword: PASTE_THE_SLAPPASSWD_HASH_HERE
+shadowLastChange: 0
+
+dn: cn=socteam,ou=groups,dc=group5,dc=soc
+changetype: modify
+add: memberUid
+memberUid: brandon
+
+dn: uid=eric,ou=people,dc=group5,dc=soc
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+uid: eric
+cn: Eric
+sn: Eric
+mail: eric@group5.soc
+uidNumber: 3003
+gidNumber: 5000
+homeDirectory: /home/eric
+loginShell: /bin/bash
+userPassword: PASTE_THE_SLAPPASSWD_HASH_HERE
+shadowLastChange: 0
+
+dn: cn=socteam,ou=groups,dc=group5,dc=soc
+changetype: modify
+add: memberUid
+memberUid: eric
+
+dn: uid=cyndi,ou=people,dc=group5,dc=soc
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+uid: cyndi
+cn: Cyndi
+sn: Cyndi
+mail: cyndi@group5.soc
+uidNumber: 3004
+gidNumber: 5000
+homeDirectory: /home/cyndi
+loginShell: /bin/bash
+userPassword: PASTE_THE_SLAPPASSWD_HASH_HERE
+shadowLastChange: 0
+
+dn: cn=socteam,ou=groups,dc=group5,dc=soc
+changetype: modify
+add: memberUid
+memberUid: cyndi
+
+dn: uid=keisha,ou=people,dc=group5,dc=soc
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+uid: keisha
+cn: Keisha
+sn: Keisha
+mail: keisha@group5.soc
+uidNumber: 3005
+gidNumber: 5000
+homeDirectory: /home/keisha
+loginShell: /bin/bash
+userPassword: PASTE_THE_SLAPPASSWD_HASH_HERE
+shadowLastChange: 0
+
+dn: cn=socteam,ou=groups,dc=group5,dc=soc
+changetype: modify
+add: memberUid
+memberUid: keisha
+
+dn: uid=allan,ou=people,dc=group5,dc=soc
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+uid: allan
+cn: Allan
+sn: Allan
+mail: allan@group5.soc
+uidNumber: 3006
+gidNumber: 5000
+homeDirectory: /home/allan
+loginShell: /bin/bash
+userPassword: PASTE_THE_SLAPPASSWD_HASH_HERE
+shadowLastChange: 0
+
+dn: cn=socteam,ou=groups,dc=group5,dc=soc
+changetype: modify
+add: memberUid
+memberUid: allan
+

@@ -1,0 +1,12 @@
+dn: ou=people,dc=group5,dc=soc
+objectClass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=group5,dc=soc
+objectClass: organizationalUnit
+ou: groups
+
+dn: cn=socteam,ou=groups,dc=group5,dc=soc
+objectClass: posixGroup
+cn: socteam
+gidNumber: 5000

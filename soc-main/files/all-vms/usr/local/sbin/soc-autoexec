@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""soc-autoexec: the only program the SOC automation key may run.
+Accepts:  block <ipv4> | unblock <ipv4> | cleanup | status"""
+import glob, ipaddress, os, shutil, subprocess, sys, time
+
+PROTECTED = {"127.0.0.1", "192.168.32.131", "192.168.32.132", "192.168.32.133"}   # never lock out the SOC
+SCRATCH = "/srv/share/public/tmp"
+
+
+def sh(cmd):
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return p.returncode, p.stdout.strip()
+
+
+def firewall():
+    """A dedicated nftables table, so the rules never mix with anything else on the VM."""
+    sh(["nft", "add", "table", "inet", "soc_auto"])
+    sh(["nft", "add", "set", "inet", "soc_auto", "blocked", "{ type ipv4_addr; }"])
+    sh(["nft", "add", "chain", "inet", "soc_auto", "input",
+        "{ type filter hook input priority -10; policy accept; }"])
+    if "@blocked" not in sh(["nft", "list", "chain", "inet", "soc_auto", "input"])[1]:
+        sh(["nft", "add", "rule", "inet", "soc_auto", "input", "ip", "saddr", "@blocked", "counter", "drop"])
+
+
+def blocked():
+    out = sh(["nft", "list", "set", "inet", "soc_auto", "blocked"])[1]
+    return sorted(set(__import__("re").findall(r"\d+\.\d+\.\d+\.\d+", out)))
+
+
+def valid_ip(text):
+    try:
+        ip = ipaddress.IPv4Address(text)
+    except ValueError:
+        return None
+    return None if str(ip) in PROTECTED or ip.is_multicast or ip.is_unspecified else str(ip)
+
+
+def usage():
+    mounts = ["/"] + (["/srv/share"] if os.path.ismount("/srv/share") else [])
+    return {m: shutil.disk_usage(m) for m in mounts}
+
+
+def fmt(u):
+    return ", ".join(f"{m} {100 * d.used // d.total}% used ({d.free // 2**20} MB free)" for m, d in u.items())
+
+
+def cleanup():
+    before = usage()
+    sh(["apt-get", "clean"])
+    sh(["journalctl", "--vacuum-size=100M"])
+    cutoff = time.time() - 3 * 86400
+    for pattern in ("/var/log/*.gz", "/var/log/*/*.gz", "/var/log/*.[0-9]", "/var/log/*/*.[0-9]",
+                    "/var/log/*.old", "/tmp/*", "/var/tmp/*"):
+        for f in glob.glob(pattern):
+            try:
+                if os.path.isfile(f) and not os.path.islink(f) and os.path.getmtime(f) < cutoff:
+                    os.remove(f)
+            except OSError:
+                pass
+    if os.path.isdir(SCRATCH):                      # the share's scratch folder is emptied outright
+        for name in os.listdir(SCRATCH):
+            path = os.path.join(SCRATCH, name)
+            try:
+                shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+            except OSError:
+                pass
+    after = usage()
+    freed = ", ".join(f"{m} freed {max(0, after[m].free - before[m].free) // 2**20} MB" for m in after)
+    return f"cleanup done: {freed}. Now: {fmt(after)}"
+
+
+def main():
+    words = (os.environ.get("SSH_ORIGINAL_COMMAND") or " ".join(sys.argv[1:])).split()
+    host = os.uname().nodename
+    if not words:
+        sys.exit("soc-autoexec: no command")
+    action, args = words[0], words[1:]
+    if action in ("block", "unblock") and len(args) == 1:
+        ip = valid_ip(args[0])
+        if not ip:
+            print(f"{host}: refused, {args[0]} is not an address that may be blocked")
+            sys.exit(2)
+        firewall()
+        if action == "block":
+            rc, out = sh(["nft", "add", "element", "inet", "soc_auto", "blocked", "{ %s }" % ip])
+            print(f"{host}: blocked {ip}" if rc == 0 else f"{host}: block failed: {out}")
+        else:
+            rc, out = sh(["nft", "delete", "element", "inet", "soc_auto", "blocked", "{ %s }" % ip])
+            print(f"{host}: unblocked {ip}" if rc == 0 else f"{host}: {ip} was not blocked")
+        print(f"{host}: currently blocked: {', '.join(blocked()) or 'nothing'}")
+    elif action == "cleanup" and not args:
+        print(f"{host}: {cleanup()}")
+    elif action == "status" and not args:
+        firewall()
+        print(f"{host}: {fmt(usage())}; blocked: {', '.join(blocked()) or 'nothing'}")
+    else:
+        print(f"{host}: refused, unknown command")
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()

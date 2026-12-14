@@ -1,0 +1,32 @@
+global:
+  smtp_smarthost: '192.168.32.131:25'
+  smtp_from: 'alerts@group5.soc'
+  smtp_hello: 'soc-core.group5.soc'
+  smtp_require_tls: false
+route:
+  receiver: soc-gateway
+  group_by: [alertname, host]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    # a filling disk also triggers an automatic cleanup on that host
+    - receiver: auto-cleanup
+      matchers: ['alertname =~ "DiskSpaceLow|DiskSpaceCritical"']
+      group_by: [host]
+      repeat_interval: 30m
+      continue: true
+    - receiver: soc-gateway
+receivers:
+  - name: soc-gateway
+    webhook_configs:
+      - url: http://127.0.0.1:5000/hook/alertmanager
+        send_resolved: true
+  - name: auto-cleanup
+    email_configs:
+      - to: 'netcommander@group5.soc'
+        send_resolved: false
+        headers:
+          Subject: 'auto cleanup {{ .CommonLabels.host }}'
+        html: ''
+        text: "cleanup#{{ .CommonLabels.host }}\npin#YOUR_AUTOMATION_PIN\n"

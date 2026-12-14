@@ -1,0 +1,89 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ['127.0.0.1:9093']
+
+rule_files:
+  - /etc/prometheus/rules/*.yml
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['127.0.0.1:9090']
+
+  - job_name: node
+    static_configs:
+      - targets: ['soc-core.group5.soc:9100']
+        labels: {host: 'soc-core'}
+      - targets: ['soc-mon.group5.soc:9100']
+        labels: {host: 'soc-mon'}
+      - targets: ['infra.group5.soc:9100']
+        labels: {host: 'infra'}
+      - targets: ['lb-db.group5.soc:9100']
+        labels: {host: 'lb-db'}
+      - targets: ['web1.group5.soc:9100']
+        labels: {host: 'web1'}
+      - targets: ['web2.group5.soc:9100']
+        labels: {host: 'web2'}
+      - targets: ['client1.group5.soc:9100']
+        labels: {host: 'client1'}
+
+  - job_name: haproxy
+    static_configs:
+      - targets: ['lb-db.group5.soc:8404']
+        labels: {host: 'lb-db'}
+
+  - job_name: blackbox_http
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    static_configs:
+      - targets: ["http://www.group5.soc/health.php", "http://web1.group5.soc/health.php", "http://web2.group5.soc/health.php", "http://mail.group5.soc/"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
+
+  - job_name: blackbox_tcp
+    metrics_path: /probe
+    params: {module: [tcp_connect]}
+    static_configs:
+      - targets: ['infra.group5.soc:25']
+        labels: {service: 'smtp'}
+      - targets: ['infra.group5.soc:143']
+        labels: {service: 'imap'}
+      - targets: ['lb-db.group5.soc:3306']
+        labels: {service: 'mariadb-master'}
+      - targets: ['web1.group5.soc:3306']
+        labels: {service: 'mariadb-slave'}
+      - targets: ['web2.group5.soc:445']
+        labels: {service: 'samba'}
+      - targets: ['web2.group5.soc:2049']
+        labels: {service: 'nfs'}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115
+
+  - job_name: blackbox_dns
+    metrics_path: /probe
+    params: {module: [dns_group5]}
+    static_configs:
+      - targets: ['192.168.32.131']
+        labels: {service: 'dns'}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: 127.0.0.1:9115

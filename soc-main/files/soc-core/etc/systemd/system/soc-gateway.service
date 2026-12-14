@@ -1,0 +1,20 @@
+[Unit]
+Description=Group5 SOC alert gateway and case dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=socgw
+Group=socgw
+Environment=SOC_GW_DATA=/var/lib/soc-gateway SOC_GW_CONFIG=/etc/soc-gateway/config.json PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/soc-gateway/soc_dashboard_app.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=full
+ReadWritePaths=/etc/soc-gateway /var/lib/soc-gateway
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

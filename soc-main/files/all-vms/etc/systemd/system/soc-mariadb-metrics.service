@@ -1,0 +1,5 @@
+[Unit]
+Description=Publish MariaDB health for Prometheus (group5.soc)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/soc-mariadb-metrics
